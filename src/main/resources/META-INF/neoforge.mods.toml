@@ -1,0 +1,30 @@
+modLoader = "javafml"
+loaderVersion = "[4,)"
+license = "AGPL-3.0-or-later"
+issueTrackerURL = "https://github.com/starraindragon/sweep_rob/issues"
+
+[[accessTransformers]]
+file = "META-INF/accesstransformer.cfg"
+
+[[mods]]
+modId = "sweep_rob"
+version = "1.0.0"
+displayName = "Sweep Rob"
+authors = "想去星空的星雨"
+description = '''
+Sweep Rob —— 简单工程 EazyTAC 的配套模组（框架阶段）。
+'''
+
+[[dependencies.sweep_rob]]
+modId = "neoforge"
+type = "required"
+versionRange = "[21.1.248,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.sweep_rob]]
+modId = "minecraft"
+type = "required"
+versionRange = "[1.21.1,1.22)"
+ordering = "NONE"
+side = "BOTH"
