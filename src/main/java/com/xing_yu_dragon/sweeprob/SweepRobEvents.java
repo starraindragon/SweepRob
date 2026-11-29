@@ -85,6 +85,11 @@ public final class SweepRobEvents {
     /** 打开所有维度的垃圾桶。 */
     private static int openDustbin(CommandSourceStack source) throws CommandSyntaxException {
         ServerPlayer player = source.getPlayerOrException();
+        // 纯服务端安装时，原版客户端没有我们的界面与同步通道
+        if (!player.connection.hasChannel(DustbinSyncPayload.TYPE)) {
+            source.sendFailure(Component.literal("你的客户端没有安装 Sweep Rob，无法打开垃圾桶界面"));
+            return 0;
+        }
         DustbinStorage storage = DustbinStorage.get(player.getServer());
         // 确保所有已加载维度都至少出现在列表里（各自 27 格）
         for (var level : player.getServer().getAllLevels()) {
