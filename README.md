@@ -2,7 +2,7 @@
 
 > 一个给服务器「扫地」的小模组：定时清理掉落物，扫到的东西先进垃圾桶，需要时再取回来。
 
-- **Minecraft** 1.21.1 · **NeoForge** 21.1.248+ · **版本** 1.0.0
+- **Minecraft** 1.21.1 · **NeoForge** 21.1.248+ · **版本** 1.1.0
 - 客户端 / 服务端均可安装；单人、服务器通用
 
 ---
@@ -30,6 +30,23 @@
 
 - `/sweeprob clean on`：进入 10 秒倒计时后清扫；
 - `/sweeprob clean off`：立即清扫，无倒计时。
+
+### 计时模式
+
+清扫倒计时的计时基准可以切换，解决「用 `/tick` 加速后清扫跟着狂扫」的问题：
+
+| 参数 | 基准 | 说明 |
+| --- | --- | --- |
+| `tick` | 游戏刻 | `/tick` 加速时倒计时同步加速（原始行为），1 秒 = 20 游戏刻 |
+| `earth` | 现实时间 | 按现实时间计数，不受 `/tick` 加速影响 |
+| `mars` `moon` `mercury` `venus` `jupiter` `saturn` `uranus` `neptune` | 星球时 | 彩蛋：输入的是「当地秒」，按自转周期换算成现实秒 |
+
+- 换算比例 = 星球自转周期 ÷ 24 小时；`earth` 就是 1，`mars` ≈ 1.0275（24.62h）；
+- 例：`/sweeprob timer mars 3600` → 火星上 3600 秒 ≈ 现实 3699 秒；
+- 带秒数时顺带改间隔（`0` = 关闭自动清扫），不带秒数则沿用当前间隔；
+- 切换后立即生效并重置当前倒计时；命令会直接写回 `sweep_rob-common.toml`，手改配置也生效；
+- `/sweeprob timer` 查看当前模式与间隔来源，`/sweeprob timer interval <秒>` 只改间隔（当前星球的当地秒）；
+- 手动 `/sweeprob clean on` 的 10 秒倒计时始终按现实秒。
 
 ### 与数据能源学联动（可选）
 
@@ -69,6 +86,9 @@
 | `/sweeprob dustbin` | 所有人 | 打开所有维度的垃圾桶 |
 | `/sweeprob tone` | 所有人 | 查看当前语气 |
 | `/sweeprob tone <语气>` | OP | 切换语气 |
+| `/sweeprob timer` | 所有人 | 查看计时方式与间隔 |
+| `/sweeprob timer <tick / 星球> [秒]` | OP | 切换计时基准，星球时按自转周期换算 |
+| `/sweeprob timer interval <秒>` | OP | 只改间隔 |
 
 ---
 
@@ -80,11 +100,16 @@
 [general]
     # 模组功能总开关
     enabled = true
-    # 自动清扫间隔（秒），0 = 关闭自动清扫
+    # 计时基准：tick（游戏刻）或星球 id（earth/mars/moon/mercury/venus/jupiter/saturn/uranus/neptune）
+    # 星球模式下 intervalSeconds 按「当地秒」算，换算成现实秒再倒计时；配置注释里有换算表
+    timerMode = "earth"
+    # 自动清扫间隔（按 timerMode 的当地秒计；tick 模式下 1 秒 = 20 游戏刻），0 = 关闭自动清扫
     intervalSeconds = 300
     # 倒计时提示（统一），$1 = 剩余秒数，留空则不提示
     messageBeforeSweep = "[Sweep Rob] $1 秒后清扫掉落物"
 ```
+
+> `timerMode` / `intervalSeconds` 是唯一数据源：`/sweeprob timer` 改完会立即写回这个文件，手动改文件后服务器会自动重载（个别情况下重启生效）。
 
 ### `config/sweep_rob-tones.toml`
 
@@ -96,6 +121,7 @@
     noSanctum  = ["..."]
     protected  = ["..."]
     discard    = ["..."]
+    timerSet   = ["当前设置的间隔换算后约为 $1 地球秒"]
 
 [catgirl]
     ...
@@ -118,13 +144,14 @@
 | `noSanctum` | 找不到工作中的维度解离总站、物品被清除 |
 | `protected` | 总站无法解离的物品被清除 |
 | `discard` | 上次投放未完成、残余被丢弃 |
+| `timerSet` | 计时设置完成（$1 = 换算后的地球秒数） |
 
 ---
 
 ## 安装
 
 1. 安装 Minecraft 1.21.1 + NeoForge 21.1.248 或更高；
-2. 把 `sweep_rob-1.0.0.jar` 放进 `mods/`；
+2. 把 `sweep_rob-1.1.0.jar` 放进 `mods/`；
 3. 启动游戏即可。
 
 服务器安装时，客户端也建议安装（垃圾桶界面需要客户端模组）。

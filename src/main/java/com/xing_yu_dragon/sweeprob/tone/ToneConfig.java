@@ -21,6 +21,7 @@ public final class ToneConfig {
     private static final String ID_NO_SANCTUM = "noSanctum";
     private static final String ID_PROTECTED = "protected";
     private static final String ID_DISCARD = "discard";
+    private static final String ID_TIMER_SET = "timerSet";
 
     static {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
@@ -45,6 +46,10 @@ public final class ToneConfig {
             byCategory.put(ToneLibrary.Category.DISCARD, builder
                     .comment("上次投放未完成、残余被丢弃，$1 = 数量")
                     .defineListAllowEmpty(ID_DISCARD, defaults(tone, ToneLibrary.Category.DISCARD),
+                            o -> o instanceof String));
+            byCategory.put(ToneLibrary.Category.TIMER_SET, builder
+                    .comment("计时设置完成，$1 = 换算后的地球秒数")
+                    .defineListAllowEmpty(ID_TIMER_SET, defaults(tone, ToneLibrary.Category.TIMER_SET),
                             o -> o instanceof String));
 
             VALUES.put(tone, byCategory);
@@ -95,6 +100,9 @@ public final class ToneConfig {
                 case DISCARD -> List.of(
                         "[Sweep Rob] 上次投放未完成，剩余 $1 个物品已丢弃",
                         "[Sweep Rob] 上一轮还没投完，$1 个残留物品清掉了");
+                case TIMER_SET -> List.of(
+                        "当前设置的间隔换算后约为 $1 地球秒",
+                        "已记下：换算后约 $1 地球秒一次");
             };
             case CATGIRL -> switch (category) {
                 case AFTER_SWEEP -> List.of(
@@ -109,6 +117,8 @@ public final class ToneConfig {
                         "[Sweep Rob] $1 个物品总站咬不动喵，直接清掉啦");
                 case DISCARD -> List.of(
                         "[Sweep Rob] 上回的 $1 个物品还没投完喵，先丢掉啦");
+                case TIMER_SET -> List.of(
+                        "间隔设好啦喵~换算后约 $1 地球秒");
             };
             case ONEE -> switch (category) {
                 case AFTER_SWEEP -> List.of(
@@ -123,6 +133,8 @@ public final class ToneConfig {
                         "[Sweep Rob] $1 个物品总站消化不了，直接清掉了");
                 case DISCARD -> List.of(
                         "[Sweep Rob] 上一轮的 $1 个物品没投完，丢了");
+                case TIMER_SET -> List.of(
+                        "这个节奏我记下了，换算后约 $1 地球秒");
             };
             case SHOTA -> switch (category) {
                 case AFTER_SWEEP -> List.of(
@@ -137,6 +149,8 @@ public final class ToneConfig {
                         "[Sweep Rob] 有 $1 个物品总站吃不下，我直接清掉啦");
                 case DISCARD -> List.of(
                         "[Sweep Rob] 上次没投完的 $1 个物品，丢掉啦");
+                case TIMER_SET -> List.of(
+                        "记住啦！换算后约 $1 地球秒");
             };
         };
     }

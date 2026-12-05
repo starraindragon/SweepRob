@@ -1,9 +1,14 @@
 package com.xing_yu_dragon.sweeprob;
 
-import net.minecraft.SharedConstants;
+import com.xing_yu_dragon.sweeprob.compat.SanctumCompat;
+import com.xing_yu_dragon.sweeprob.dustbin.DustbinStorage;
+import com.xing_yu_dragon.sweeprob.timer.TimerSettings;
+
 import net.minecraft.ChatFormatting;
+import net.minecraft.SharedConstants;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -11,41 +16,56 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
 
-import com.xing_yu_dragon.sweeprob.compat.SanctumCompat;
-import com.xing_yu_dragon.sweeprob.dustbin.DustbinStorage;
-
 import java.util.ArrayList;
 import java.util.List;
 
 /**
  * 基础清扫逻辑：定期清除所有维度的掉落物。
  *
- * <p>只做三件事：倒计时提示、清扫掉落物、清扫后提示。
- * 垃圾桶、黑名单、过载检测等后续再加。
+ * <p>计时基准可切换（见 {@link TimerMode}）：
+ * <ul>
+ *   <li>{@code tick}：按游戏刻计数，/tick 加速时倒计时同步加速；</li>
+ *   <li>{@code real}：按现实时间计数，不受 /tick 加速影响。</li>
+ * </ul>
+ * 间隔来自 {@link TimerSettings}（存档级，命令可改），没用命令改过时回退到配置。
  */
 public final class Sweeper {
 
     private static int ticksRemain = 0;
+    /** 现实时间模式下下一次自动清扫的时刻（epoch ms）。 */
+    private static long realNextSweepMs = 0L;
     private static boolean sweepNow = false;
-    /** 手动触发的倒计时剩余刻数，>0 时优先处理。 */
-    private static int forcedCountdownTicks = 0;
+    /** 游戏刻模式下的手动倒计时剩余刻数。 */
+    private static int forcedTicks = 0;
+    /** 现实时间模式下的手动倒计时截止时刻（epoch ms）。 */
+    private static long forcedUntilMs = 0L;
+    /** 现实时间模式下已播报的秒数，避免同一秒重复播报。 */
+    private static int lastAnnouncedSecond = -1;
 
     private Sweeper() {
     }
 
-    /** 服务器启动时重置倒计时。 */
+    /** 服务器启动 / 切换世界 / 修改计时设置时重置倒计时。 */
     public static void reset() {
-        ticksRemain = intervalTicks();
+        ticksRemain = TimerSettings.localSeconds() * SharedConstants.TICKS_PER_SECOND;
+        realNextSweepMs = System.currentTimeMillis() + TimerSettings.realIntervalMillis();
         sweepNow = false;
-        forcedCountdownTicks = 0;
+        forcedTicks = 0;
+        forcedUntilMs = 0L;
+        lastAnnouncedSecond = -1;
     }
 
     /** 手动触发一次清扫，seconds 为 0 时立即执行。 */
     public static void requestClean(int seconds) {
         if (seconds <= 0) {
             sweepNow = true;
+            return;
+        }
+        lastAnnouncedSecond = -1;
+        if (!TimerSettings.isGameTick()) {
+            forcedUntilMs = System.currentTimeMillis() + seconds * 1000L;
         } else {
-            forcedCountdownTicks = seconds * SharedConstants.TICKS_PER_SECOND;
+            forcedTicks = seconds * SharedConstants.TICKS_PER_SECOND;
         }
     }
 
@@ -56,17 +76,30 @@ public final class Sweeper {
         }
         // 继续把待投放物品吐到总站（576 个/t）
         SanctumCompat.tick(server);
+        if (TimerSettings.isGameTick()) {
+            tickGameTicks(server);
+        } else {
+            tickRealTime(server);
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // 游戏刻计时（原行为）
+    // ------------------------------------------------------------------
+
+    private static void tickGameTicks(MinecraftServer server) {
+        int intervalTicks = TimerSettings.localSeconds() * SharedConstants.TICKS_PER_SECOND;
         // 手动倒计时优先
-        if (forcedCountdownTicks > 0) {
-            forcedCountdownTicks--;
-            if (forcedCountdownTicks % SharedConstants.TICKS_PER_SECOND == 0) {
-                int seconds = forcedCountdownTicks / SharedConstants.TICKS_PER_SECOND;
+        if (forcedTicks > 0) {
+            forcedTicks--;
+            if (forcedTicks % SharedConstants.TICKS_PER_SECOND == 0) {
+                int seconds = forcedTicks / SharedConstants.TICKS_PER_SECOND;
                 if (seconds >= 1) {
                     announceCountdown(server, seconds, 10);
                 }
             }
-            if (forcedCountdownTicks == 0) {
-                ticksRemain = Math.max(intervalTicks(), 0);
+            if (forcedTicks == 0) {
+                ticksRemain = Math.max(intervalTicks, 0);
                 doSweep(server, true);
             }
             return;
@@ -74,27 +107,83 @@ public final class Sweeper {
         if (sweepNow) {
             sweepNow = false;
             // 防止手动清扫后立刻又触发自动清扫
-            ticksRemain = intervalTicks();
+            ticksRemain = intervalTicks;
             doSweep(server, false);
             return;
         }
-        int interval = intervalTicks();
-        if (interval <= 0) {
+        if (intervalTicks <= 0) {
             return;
         }
         if (ticksRemain <= 0) {
-            ticksRemain = interval;
+            ticksRemain = intervalTicks;
         }
         ticksRemain--;
-        int seconds = ticksRemain / SharedConstants.TICKS_PER_SECOND;
         if (ticksRemain % SharedConstants.TICKS_PER_SECOND == 0) {
-            announceCountdown(server, seconds, interval / SharedConstants.TICKS_PER_SECOND);
+            announceCountdown(server, ticksRemain / SharedConstants.TICKS_PER_SECOND,
+                    intervalTicks / SharedConstants.TICKS_PER_SECOND);
         }
         if (ticksRemain == 0) {
             doSweep(server, true);
-            ticksRemain = interval;
+            ticksRemain = intervalTicks;
         }
     }
+
+    // ------------------------------------------------------------------
+    // 现实时间计时
+    // ------------------------------------------------------------------
+
+    private static void tickRealTime(MinecraftServer server) {
+        long now = System.currentTimeMillis();
+        long intervalMs = TimerSettings.realIntervalMillis();
+        int intervalSeconds = (int) TimerSettings.realIntervalSeconds();
+
+        // 手动倒计时优先
+        if (forcedUntilMs > 0L) {
+            long remain = forcedUntilMs - now;
+            if (remain <= 0L) {
+                forcedUntilMs = 0L;
+                lastAnnouncedSecond = -1;
+                realNextSweepMs = now + intervalMs;
+                doSweep(server, true);
+                return;
+            }
+            announceRealTime(server, remain, 10);
+            return;
+        }
+        if (sweepNow) {
+            sweepNow = false;
+            realNextSweepMs = now + intervalMs;
+            doSweep(server, false);
+            return;
+        }
+        if (intervalMs <= 0L) {
+            return;
+        }
+        if (realNextSweepMs <= 0L) {
+            realNextSweepMs = now + intervalMs;
+        }
+        long remain = realNextSweepMs - now;
+        if (remain <= 0L) {
+            doSweep(server, true);
+            realNextSweepMs = now + intervalMs;
+            return;
+        }
+        announceRealTime(server, remain, intervalSeconds);
+    }
+
+    /** 现实时间模式：按整秒播报，同一秒只播一次。 */
+    private static void announceRealTime(MinecraftServer server, long remainMs, int totalSeconds) {
+        int seconds = (int) Math.ceil(remainMs / 1000.0D);
+        if (seconds == lastAnnouncedSecond) {
+            return;
+        }
+        lastAnnouncedSecond = seconds;
+        announceCountdown(server, seconds, totalSeconds);
+    }
+
+    // ------------------------------------------------------------------
+    // 清扫
+    // ------------------------------------------------------------------
 
     /** 执行一次清扫，返回清除的掉落物数量。 */
     public static int doSweep(MinecraftServer server) {
@@ -150,8 +239,8 @@ public final class Sweeper {
                     .withColor(ChatFormatting.GREEN)
                     .withUnderlined(true)
                     .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/sweeprob dustbin"))
-                    .withHoverEvent(new net.minecraft.network.chat.HoverEvent(
-                            net.minecraft.network.chat.HoverEvent.Action.SHOW_TEXT,
+                    .withHoverEvent(new HoverEvent(
+                            HoverEvent.Action.SHOW_TEXT,
                             Component.literal("点击查看被清扫的物品")))));
             broadcast(server, text);
         }
@@ -208,10 +297,6 @@ public final class Sweeper {
         int gi = Math.round(g * 255.0F);
         int bi = Math.round(b * 255.0F);
         return (ri << 16) | (gi << 8) | bi;
-    }
-
-    private static int intervalTicks() {
-        return SweepRobConfig.INTERVAL_SECONDS.get() * SharedConstants.TICKS_PER_SECOND;
     }
 
     private static void broadcast(MinecraftServer server, String text) {

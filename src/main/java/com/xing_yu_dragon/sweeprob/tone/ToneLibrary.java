@@ -13,7 +13,9 @@ public final class ToneLibrary {
         AFTER_SWEEP,
         NO_SANCTUM,
         PROTECTED,
-        DISCARD
+        DISCARD,
+        /** 计时设置完成时的提示，$1 = 换算后的地球秒数。 */
+        TIMER_SET
     }
 
     private ToneLibrary() {
