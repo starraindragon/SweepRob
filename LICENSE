@@ -1,15 +1,16 @@
-Time Heals (mod id: time_heals)
+Sweep Rob (mod id: sweep_rob)
 
-A NeoForge addon that supplies mechanics for the time-series equipment of the
-EazyTAC modpack: chaotic damage detection for Draconic Evolution, the Time
-Confusion mob effect, block-entity time acceleration, and an in-game GuideME
-guide.
+A NeoForge utility addon for the EazyTAC modpack: periodically clears dropped
+items across all dimensions, keeps them in a per-dimension dustbin with a
+merged screen, and optionally feeds them to a working Dimensional Dissolution
+Sanctum from Data Energistics.
 
 Copyright (C) 2026 xing_yu_dragon
 
 This mod is licensed under the GNU Affero General Public License v3.0 or later.
-It links against (but does not redistribute) Draconic Evolution, GuideME and
-KubeJS; all rights to those projects remain with their respective authors.
+It links against (but does not redistribute) Data Energistics and Applied
+Energistics 2 as optional soft dependencies; all rights to those projects
+remain with their respective authors.
 
                     GNU AFFERO GENERAL PUBLIC LICENSE
                        Version 3, 19 November 2007
